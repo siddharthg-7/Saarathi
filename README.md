@@ -939,7 +939,7 @@ Building a cross-platform, AI-native personal operating system provided key soft
 
 Saarathi is designed and developed by:
 
-* **Siddharth G** — Lead Architect & Maintainer — [@siddharthg-7](https://github.com/siddharthg-7)
+* **Siddharth G** — Founder of Saarati [@siddharthg-7](https://github.com/siddharthg-7)
 
 Contributions from the open-source community, AI researchers, and productivity enthusiasts are warmly welcomed! See [`CONTRIBUTING.md`](file:///c:/project-self-1/Saarathi/CONTRIBUTING.md) for contribution guidelines.
 
