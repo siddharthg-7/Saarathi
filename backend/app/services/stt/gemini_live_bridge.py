@@ -135,7 +135,7 @@ class GeminiLiveVoiceBridge:
         incoming_audio_queue: asyncio.Queue,
         system_instruction: str,
         uid: str = "default_user",
-        model: str = "gemini-2.5-flash"
+        model: str = "gemini-2.0-flash"
     ) -> AsyncGenerator[Dict[str, Any], None]:
         """
         Maintains an active bidirectional live session.

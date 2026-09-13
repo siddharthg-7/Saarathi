@@ -128,7 +128,7 @@ class ResilientSTTManager:
             }])
 
         # ----------------------------------------------------
-        # Stage 1: Priority 1 — Gemini 3.5 Transcribe
+        # Stage 1: Priority 1 — Gemini 2.0 / 3.5 Transcribe
         # ----------------------------------------------------
         gemini_cb = circuit_registry.get("gemini_transcribe")
         if gemini_cb.can_execute():
@@ -145,7 +145,7 @@ class ResilientSTTManager:
                 transcript = await retry_async(
                     _call_gemini,
                     max_retries=2,
-                    operation_name="STT:Gemini3.5"
+                    operation_name="STT:Gemini"
                 )
                 if transcript and transcript.strip():
                     latency_ms = (time.time() - start_time) * 1000.0
@@ -153,44 +153,13 @@ class ResilientSTTManager:
                     return transcript.strip(), "gemini_transcribe"
             except Exception as e:
                 fallback_used = True
-                logger.warning(f"[STT] Primary Gemini 3.5 Transcribe failed ({e}). Falling back to Deepgram.")
+                logger.warning(f"[STT] Primary Gemini Transcribe failed ({e}). Falling back to Whisper.")
         else:
             fallback_used = True
-            logger.info("[STT] Gemini Transcribe circuit is OPEN. Directly utilizing Deepgram fallback.")
+            logger.info("[STT] Gemini Transcribe circuit is OPEN. Directly utilizing Whisper fallback.")
 
         # ----------------------------------------------------
-        # Stage 2: Priority 2 — Deepgram Nova-2
-        # ----------------------------------------------------
-        deepgram_cb = circuit_registry.get("deepgram")
-        if deepgram_cb.can_execute():
-            try:
-                async def _call_deepgram():
-                    return await self.deepgram_provider.transcribe(
-                        audio_data=audio_data,
-                        content_type=valid_content_type,
-                        mode=mode,
-                        language=language,
-                        custom_vocabulary=custom_vocabulary
-                    )
-
-                transcript = await retry_async(
-                    _call_deepgram,
-                    max_retries=2,
-                    operation_name="STT:Deepgram"
-                )
-                if transcript and transcript.strip():
-                    latency_ms = (time.time() - start_time) * 1000.0
-                    self._emit_completion_telemetry(uid, "deepgram", latency_ms, audio_duration_sec, True)
-                    return transcript.strip(), "deepgram"
-            except Exception as e:
-                fallback_used = True
-                logger.warning(f"[STT] Secondary Deepgram failed ({e}). Falling back to Whisper.")
-        else:
-            fallback_used = True
-            logger.info("[STT] Deepgram circuit is OPEN. Directly utilizing Whisper fallback.")
-
-        # ----------------------------------------------------
-        # Stage 3: Priority 3 — Whisper Fallback
+        # Stage 2: Priority 2 — Whisper Fallback
         # ----------------------------------------------------
         try:
             async def _call_whisper():
@@ -207,10 +176,40 @@ class ResilientSTTManager:
                 max_retries=2,
                 operation_name="STT:Whisper"
             )
-            latency_ms = (time.time() - start_time) * 1000.0
-            self._emit_completion_telemetry(uid, "whisper", latency_ms, audio_duration_sec, True)
-            return transcript.strip(), "whisper"
+            if transcript and transcript.strip():
+                latency_ms = (time.time() - start_time) * 1000.0
+                self._emit_completion_telemetry(uid, "whisper", latency_ms, audio_duration_sec, True)
+                return transcript.strip(), "whisper"
         except Exception as e:
+            fallback_used = True
+            logger.warning(f"[STT] Secondary Whisper failed ({e}). Checking optional legacy Deepgram.")
+
+        # ----------------------------------------------------
+        # Stage 3: Priority 3 — Optional Legacy Deepgram
+        # ----------------------------------------------------
+        deepgram_cb = circuit_registry.get("deepgram")
+        if deepgram_cb.can_execute():
+            try:
+                async def _call_deepgram():
+                    return await self.deepgram_provider.transcribe(
+                        audio_data=audio_data,
+                        content_type=valid_content_type,
+                        mode=mode,
+                        language=language,
+                        custom_vocabulary=custom_vocabulary
+                    )
+
+                transcript = await retry_async(
+                    _call_deepgram,
+                    max_retries=1,
+                    operation_name="STT:Deepgram"
+                )
+                if transcript and transcript.strip():
+                    latency_ms = (time.time() - start_time) * 1000.0
+                    self._emit_completion_telemetry(uid, "deepgram", latency_ms, audio_duration_sec, True)
+                    return transcript.strip(), "deepgram"
+            except Exception as e:
+                logger.warning(f"[STT] Legacy Deepgram failed: {e}")
             latency_ms = (time.time() - start_time) * 1000.0
             if uid:
                 save_telemetry_batch(uid, [{

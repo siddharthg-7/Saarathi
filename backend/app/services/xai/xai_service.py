@@ -91,10 +91,10 @@ class XAIService:
 
             if is_cold_start or quality == "insufficient_data":
                 nl_explanation = (
-                    "I don't have enough history to identify a reliable personalized pattern yet. "
-                    "This assessment is based on task attributes and baseline scheduling principles rather than learned behavior."
+                    f"Evaluated via deterministic formula: Complexity (40%), Deadline Urgency (40%), and Past Delay (20%). "
+                    f"Predicted skip risk is {int(skip_probability)}% based on workload attributes."
                 )
-                summary = "Cold-start heuristic explanation based on task workload attributes."
+                summary = "Deterministic heuristic formula based on task workload, deadline urgency, and delay rate."
             else:
                 factor_text = f" and {top_factors[0].displayName.lower()}" if top_factors else ""
                 sample_info = f"Based on {evidence_list[0].metric}" if evidence_list else "Recent history"
@@ -105,10 +105,10 @@ class XAIService:
                 summary = f"Risk driven by {', '.join(top_factor_names) if top_factor_names else 'standard baseline factors'}."
 
             model_metadata = ModelMetadataModel(
-                modelName=cls.MODEL_NAME,
-                modelVersion=cls.MODEL_VERSION,
-                featureVersion=cls.FEATURE_VERSION,
-                explanationMethod="TreeLocalAttribution" if not is_cold_start else "HeuristicRuleWeights",
+                modelName="task_risk_rf",
+                modelVersion="1.0.0",
+                featureVersion="1.0.0",
+                explanationMethod="DeterministicHeuristicLLMEvaluation",
                 generatedAt=now.isoformat(),
             )
 

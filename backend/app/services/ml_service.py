@@ -35,6 +35,7 @@ class MLService:
 
     # ==========================================
     # 1. TASK RISK & COMPLETION PREDICTION
+    # Formula: Risk = (Complexity * 0.4) + (Hours_to_Deadline^-1 * 0.4) + (Past_Delay_Rate * 0.2)
     # ==========================================
     @classmethod
     def predict_single_task_risk(
@@ -47,93 +48,86 @@ class MLService:
         contributing_factors: List[str] = []
         is_cold = cls._is_cold_start(events_count, len(historical_features or []))
 
-        # 1. Base factors
+        # 1. Complexity Factor [0.15, 1.0]
         postpone_count = max(0, task.postponeCount)
         energy = (task.energyRequired or "Medium").capitalize()
         priority = (task.priority or "Medium").capitalize()
-        duration = task.estimatedDuration or 30
+        duration = max(5, task.estimatedDuration or 30)
 
-        # Heuristic calculations
-        base_skip = 10.0 + (postpone_count * 22.0)
-        base_delay = 15.0 + (postpone_count * 18.0)
+        energy_weights = {"High": 0.90, "Medium": 0.50, "Low": 0.20}
+        energy_factor = energy_weights.get(energy, 0.50)
 
-        if postpone_count > 0:
-            contributing_factors.append(f"Task has been postponed {postpone_count} time(s)")
+        duration_factor = float(np.clip(duration / 120.0, 0.10, 1.0))
 
-        if priority == "Urgent":
-            base_delay += 10.0
-            contributing_factors.append("High urgency pressure increases delay risk under workload")
-        elif priority == "High":
-            base_delay += 5.0
+        priority_weights = {"Urgent": 0.95, "High": 0.75, "Medium": 0.50, "Low": 0.25}
+        priority_factor = priority_weights.get(priority, 0.50)
 
-        if energy == "High":
-            base_skip += 8.0
-            base_delay += 7.0
-            contributing_factors.append("High mental energy requirement")
+        complexity = float(
+            np.clip(
+                (energy_factor * 0.40) + (duration_factor * 0.35) + (priority_factor * 0.25),
+                0.10,
+                1.0,
+            )
+        )
 
-        if duration > 90:
-            base_delay += 12.0
-            base_skip += 10.0
-            contributing_factors.append(f"Long duration ({duration}m) without subtask division")
+        if complexity >= 0.70:
+            contributing_factors.append(f"High task complexity ({energy} mental energy, {duration}m duration)")
+        elif complexity <= 0.30:
+            contributing_factors.append(f"Low cognitive overhead ({energy} energy, {duration}m duration)")
 
-        # Check deadline urgency if available
+        # 2. Hours to Deadline^-1 Factor [0.10, 1.0]
+        deadline_factor = 0.25
+        deadline_reason = "No immediate hard deadline"
         if task.deadline:
             try:
                 deadline_dt = datetime.fromisoformat(task.deadline.replace("Z", "+00:00"))
                 now_dt = datetime.now(deadline_dt.tzinfo) if deadline_dt.tzinfo else datetime.now(timezone.utc)
                 hours_left = (deadline_dt - now_dt).total_seconds() / 3600.0
-                if hours_left < 0:
-                    base_skip += 20.0
-                    base_delay += 25.0
-                    contributing_factors.append("Task is currently past its deadline")
+
+                if hours_left <= 0:
+                    deadline_factor = 1.0
+                    deadline_reason = "Task is currently overdue"
+                    contributing_factors.append("Task is past its deadline")
                 elif hours_left < 12:
-                    base_delay += 8.0
-                    contributing_factors.append(f"Imminent deadline ({int(hours_left)}h remaining)")
+                    deadline_factor = float(np.clip((1.0 / max(0.5, hours_left)) * 8.0, 0.20, 1.0))
+                    deadline_reason = f"Imminent deadline ({int(hours_left)}h remaining)"
+                    contributing_factors.append(deadline_reason)
+                else:
+                    deadline_factor = float(np.clip((1.0 / max(1.0, hours_left)) * 12.0, 0.05, 0.50))
+                    deadline_reason = f"{int(hours_left)}h remaining before deadline"
             except Exception:
                 pass
 
-        # 2. ML Enhancement if not cold start and historical data is sufficient
-        if not is_cold and historical_features and len(historical_features) >= 10:
-            try:
-                X = []
-                y = []
-                for f in historical_features:
-                    dur = f.get("estimatedDuration", 30)
-                    p_cnt = f.get("rescheduleCount", 0)
-                    dow = f.get("dayOfWeek", 1)
-                    hod = f.get("hourOfDay", 9)
-                    prior_num = 3 if f.get("priority") == "Urgent" else (2 if f.get("priority") == "High" else 1)
-                    energy_num = 3 if f.get("energyLevel") == "High" else (2 if f.get("energyLevel") == "Medium" else 1)
-                    X.append([dur, p_cnt, dow, hod, prior_num, energy_num])
-                    # Target: 1 if skipped/postponed, 0 if on time
-                    outcome = f.get("outcomeTarget", "completed_on_time")
-                    y.append(1 if outcome in ("skipped", "postponed", "completed_late") else 0)
+        # 3. Past Delay Rate Factor [0.0, 1.0]
+        task_postpone_factor = float(np.clip(postpone_count * 0.35, 0.0, 1.0))
+        if postpone_count > 0:
+            contributing_factors.append(f"Task has been postponed {postpone_count} time(s)")
 
-                if len(set(y)) > 1:
-                    clf = RandomForestClassifier(n_estimators=20, max_depth=4, random_state=42)
-                    clf.fit(X, y)
-                    now = datetime.now(timezone.utc)
-                    cur_prior = 3 if priority == "Urgent" else (2 if priority == "High" else 1)
-                    cur_energy = 3 if energy == "High" else (2 if energy == "Medium" else 1)
-                    sample = np.array([[duration, postpone_count, now.weekday(), now.hour, cur_prior, cur_energy]])
-                    proba = clf.predict_proba(sample)[0]
-                    # Blend ML prediction with heuristic
-                    ml_risk_pct = float(proba[1] * 100.0)
-                    base_delay = 0.6 * base_delay + 0.4 * ml_risk_pct
-                    base_skip = 0.6 * base_skip + 0.4 * (ml_risk_pct * 0.9)
-            except Exception:
-                pass
+        hist_delay_rate = 0.0
+        if historical_features and len(historical_features) >= 5:
+            delayed_count = sum(
+                1 for f in historical_features
+                if f.get("outcomeTarget") in ("skipped", "postponed", "completed_late")
+            )
+            hist_delay_rate = float(delayed_count / max(1, len(historical_features)))
 
-        skip_prob = float(np.clip(round(base_skip, 1), 5.0, 95.0))
-        delay_prob = float(np.clip(round(base_delay, 1), 5.0, 95.0))
-        completion_prob = float(np.clip(round(100.0 - (delay_prob * 0.6 + skip_prob * 0.4), 1), 5.0, 95.0))
+        if hist_delay_rate > 0:
+            past_delay_rate = float(np.clip(0.65 * task_postpone_factor + 0.35 * hist_delay_rate, 0.0, 1.0))
+        else:
+            past_delay_rate = task_postpone_factor
+
+        # 4. Composite Formula: Risk = (Complexity * 0.4) + (Deadline^-1 * 0.4) + (Past Delay * 0.2)
+        raw_risk = (complexity * 0.40) + (deadline_factor * 0.40) + (past_delay_rate * 0.20)
+        delay_prob = float(np.clip(round(raw_risk * 100.0, 1), 5.0, 95.0))
+        skip_prob = float(np.clip(round(delay_prob * (0.70 + past_delay_rate * 0.30), 1), 5.0, 95.0))
+        completion_prob = float(np.clip(round(100.0 - (delay_prob * 0.60 + skip_prob * 0.40), 1), 5.0, 95.0))
 
         # Risk level determination
         max_prob = max(skip_prob, delay_prob)
-        if max_prob >= 75.0 or postpone_count >= 3:
+        if max_prob >= 70.0 or postpone_count >= 3:
             risk_level = "critical"
             high_risk = True
-        elif max_prob >= 50.0 or postpone_count >= 1:
+        elif max_prob >= 48.0 or postpone_count >= 1:
             risk_level = "high"
             high_risk = True
         elif max_prob >= 30.0:
@@ -143,11 +137,11 @@ class MLService:
             risk_level = "low"
             high_risk = False
 
-        # Recommended Action
+        # Recommended Action based on dominant risk driver
         if risk_level in ("high", "critical"):
-            if duration > 45:
+            if complexity >= 0.70 and duration > 45:
                 recommended_action = "Break into 25-minute subtasks and schedule for morning peak focus window"
-            elif postpone_count >= 2:
+            elif past_delay_rate >= 0.50:
                 recommended_action = "Re-evaluate priority or delegate/simplify requirements"
             else:
                 recommended_action = "Block immediate 20-minute focus session with Kairo"
@@ -159,7 +153,7 @@ class MLService:
         if not contributing_factors:
             contributing_factors.append("Standard workload and clear priority assignment")
 
-        # Generate structured Explainable AI payload
+        # Generate structured Explainable AI payload grounded in deterministic formula
         explanation = XAIService.generate_task_explanation(
             task=task,
             uid=user_id or "default_user",
@@ -172,7 +166,7 @@ class MLService:
             modelName="task_risk_rf",
             modelVersion="1.0.0",
             featureVersion="1.0.0",
-            explanationMethod="TreeLocalAttribution" if not is_cold else "HeuristicRuleWeights",
+            explanationMethod="DeterministicHeuristicLLMEvaluation",
             generatedAt=datetime.now(timezone.utc).isoformat(),
         )
 

@@ -1,0 +1,25 @@
+name: Render API Keep-Alive
+
+on:
+  schedule:
+    # Ping every 10 minutes to prevent Render free tier from spinning down (inactivity cutoff is 15 minutes)
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+    # Allows manual triggering from GitHub Actions tab
+
+jobs:
+  ping-health:
+    name: Ping Backend Healthcheck
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Healthcheck Ping
+        run: |
+          API_URL="https://saarathi-api.onrender.com"
+          echo "Pinging ${API_URL}/v1/health at $(date -u)"
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "${API_URL}/v1/health" || echo "000")
+          echo "Received HTTP Status: ${STATUS}"
+          if [ "$STATUS" -ge 200 ] && [ "$STATUS" -lt 400 ]; then
+            echo "Render API is awake and healthy."
+          else
+            echo "Warning: API returned status ${STATUS}. Container might be waking up or offline."
+          fi

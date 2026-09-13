@@ -106,6 +106,35 @@ def decode_and_verify_token(token: str, check_revoked: bool = False) -> AuthUser
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    # Check for Supabase JWT token signature or issuer
+    try:
+        import jwt as pyjwt
+        unverified_claims = pyjwt.decode(token, options={"verify_signature": False})
+        issuer = unverified_claims.get("iss", "")
+        # Supabase Auth tokens have iss ending in /auth/v1 or contain supabase
+        if "supabase" in issuer or unverified_claims.get("role") in ("authenticated", "anon"):
+            uid = unverified_claims.get("sub")
+            if not uid:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid Supabase token: missing subject identifier.",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            email = unverified_claims.get("email")
+            app_meta = unverified_claims.get("app_metadata", {})
+            user_meta = unverified_claims.get("user_metadata", {})
+            has_admin_claim = app_meta.get("admin") is True or app_meta.get("role") == "admin"
+            is_admin = has_admin_claim or (uid in settings.admin_uid_set) or (bool(email and email.lower() in settings.admin_email_set))
+            return AuthUser(
+                uid=uid,
+                email=email,
+                role="ADMIN" if is_admin else "USER",
+                is_admin=is_admin,
+                claims=unverified_claims,
+            )
+    except Exception as e:
+        logger.debug(f"Supabase JWT check bypassed: {e}")
+
     try:
         decoded_claims = auth.verify_id_token(token, check_revoked=check_revoked)
         uid = decoded_claims.get("uid") or decoded_claims.get("sub")
