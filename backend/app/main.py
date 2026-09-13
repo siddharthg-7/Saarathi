@@ -9,18 +9,24 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from fastapi import FastAPI, Request, status
+from fastapi import FastAPI, Request, status, Response
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.core.config import settings
 from app.core.security import sanitize_sensitive_data
+from app.core.monitoring import init_sentry, metrics_registry, PrometheusMetricsMiddleware
+from app.core.logging_config import setup_logging
 from app.api import auth, ml, brain_dump, kairo, telemetry, analytics, xai, memory, resilience
 
 logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Initialize centralized logging and Sentry error monitoring
+    setup_logging()
+    init_sentry()
+
     # Startup validation: fail fast in production if required secrets are missing
     try:
         settings.validate_production_environment()
@@ -37,6 +43,9 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan
 )
+
+# 0. Prometheus Metrics Middleware
+app.add_middleware(PrometheusMetricsMiddleware)
 
 # 1. Security Headers Middleware
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -59,12 +68,13 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 app.add_middleware(SecurityHeadersMiddleware)
 
-# 2. CORS Configuration (Explicit Allowed Origins)
+# 2. CORS Configuration (Explicit Allowed Origins + Vercel Domain Regex)
 allowed_origins = settings.allowed_cors_origins if settings.is_production else ["*"]
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
+    allow_origin_regex=r"^https://.*\.vercel\.app$" if settings.is_production else None,
     allow_credentials=True if not ("*" in allowed_origins) else False,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
@@ -108,5 +118,16 @@ async def root():
     return {"message": "Saarathi OS Backend Gateway Active", "docs": "/docs"}
 
 @app.get("/v1/health")
+@app.get("/health")
 async def health():
     return {"status": "ok", "service": "Saarathi FastAPI", "version": "1.0.0"}
+
+@app.get("/metrics", response_class=Response)
+async def prometheus_metrics():
+    """
+    Exposes Prometheus-formatted metrics for Prometheus / Datadog scraping.
+    """
+    return Response(
+        content=metrics_registry.generate_prometheus_text(),
+        media_type="text/plain; version=0.0.4"
+    )

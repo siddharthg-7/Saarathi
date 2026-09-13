@@ -1,5 +1,5 @@
 services:
-  # FastAPI Web Service Gateway (100% Render Free Tier Compatible)
+  # 1. FastAPI Web Service Gateway (100% Render Free Tier Compatible)
   - type: web
     name: saarathi-api
     runtime: python
@@ -30,6 +30,46 @@ services:
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
       - key: CORS_ALLOWED_ORIGINS
+        value: "https://saarathi-web.vercel.app,https://saarathi-api.onrender.com"
+      - key: SENTRY_DSN
         sync: false
       - key: REDIS_URL
+        fromService:
+          type: redis
+          name: saarathi-redis
+          property: connectionString
+
+  # 2. Celery Asynchronous Background Worker
+  - type: worker
+    name: saarathi-worker
+    runtime: python
+    region: oregon
+    plan: free
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: celery -A app.worker.celery_app worker --app-dir backend --loglevel=info -c 2
+    envVars:
+      - key: PYTHONPATH
+        value: backend
+      - key: ENVIRONMENT
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.11.8
+      - key: SUPABASE_URL
         sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: saarathi-redis
+          property: connectionString
+
+  # 3. Managed Redis Message Broker & Fast Cache
+  - type: redis
+    name: saarathi-redis
+    region: oregon
+    plan: free
+    maxmemoryPolicy: noeviction
+    ipAllowList: [] # Internal network only

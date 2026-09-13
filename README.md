@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#-demo--media"><img src="https://img.shields.io/badge/Demo-Live_Preview-6366F1?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live Demo" /></a>
+  <a href="https://saarathi-web.vercel.app/"><img src="https://img.shields.io/badge/Demo-Live_Preview-6366F1?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live Demo" /></a>
   <a href="#-technology-stack--ecosystem"><img src="https://img.shields.io/badge/Stack-React_Native_|_Vite_|_FastAPI-10B981?style=for-the-badge" alt="Stack" /></a>
   <a href="https://github.com/siddharthg-7/Saarathi/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-3B82F6?style=for-the-badge" alt="License" /></a>
 </p>
@@ -40,10 +40,10 @@ At the core of the ecosystem is **Kairo** — a calm, context-aware AI assistant
 
 | Resource | Link | Details |
 | :--- | :--- | :--- |
-| <img src="https://api.iconify.design/lucide:globe.svg?color=%236366F1&width=16&height=16" width="16" height="16" style="vertical-align: middle; margin-right: 4px;" /> **Live Web App** | [![Web Demo](https://img.shields.io/badge/Launch-Web_Dashboard-6366F1?style=flat-square&logo=google-chrome&logoColor=white)](https://your-saarathi-web-demo.vercel.app) | Full-featured desktop web application (Vite + React) |
+| <img src="https://api.iconify.design/lucide:globe.svg?color=%236366F1&width=16&height=16" width="16" height="16" style="vertical-align: middle; margin-right: 4px;" /> **Live Web App** | [![Web Demo](https://img.shields.io/badge/Launch-Web_Dashboard-6366F1?style=flat-square&logo=google-chrome&logoColor=white)](https://saarathi-web.vercel.app/) | Full-featured desktop web application (Vite + React) |
 | <img src="https://api.iconify.design/lucide:video.svg?color=%23EF4444&width=16&height=16" width="16" height="16" style="vertical-align: middle; margin-right: 4px;" /> **Video Walkthrough** | [![Video Demo](https://img.shields.io/badge/Watch-2--Min_Product_Demo-EF4444?style=flat-square&logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=your-demo-video-id) | Overview of Kairo AI, Voice Brain Dump & ML Insights |
 | <img src="https://api.iconify.design/lucide:smartphone.svg?color=%2310B981&width=16&height=16" width="16" height="16" style="vertical-align: middle; margin-right: 4px;" /> **Mobile App (Expo)** | [![Expo Preview](https://img.shields.io/badge/Preview-Expo_Go_Project-000000?style=flat-square&logo=expo&logoColor=white)](https://expo.dev/@your-org/saarathi) | Interactive cross-platform mobile client (iOS / Android) |
-| <img src="https://api.iconify.design/lucide:file-code.svg?color=%23009688&width=16&height=16" width="16" height="16" style="vertical-align: middle; margin-right: 4px;" /> **API Docs (Swagger)** | [![FastAPI Docs](https://img.shields.io/badge/Explore-Swagger_UI-009688?style=flat-square&logo=fastapi&logoColor=white)](http://localhost:8000/docs) | Interactive OpenAPI specifications and endpoints |
+| <img src="https://api.iconify.design/lucide:file-code.svg?color=%23009688&width=16&height=16" width="16" height="16" style="vertical-align: middle; margin-right: 4px;" /> **API Docs (Swagger)** | [![FastAPI Docs](https://img.shields.io/badge/Explore-Swagger_UI-009688?style=flat-square&logo=fastapi&logoColor=white)](https://saarathi-api.onrender.com/docs) | Interactive OpenAPI specifications and endpoints |
 
 ---
 

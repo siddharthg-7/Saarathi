@@ -56,7 +56,7 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     PORT: int = 8000
     HOST: str = "0.0.0.0"
-    CORS_ALLOWED_ORIGINS: str = "http://localhost:5173,http://localhost:3000,http://localhost:8081,http://127.0.0.1:5173,http://127.0.0.1:3000"
+    CORS_ALLOWED_ORIGINS: str = "https://saarathi-web.vercel.app,https://saarathi-api.onrender.com,http://localhost:5173,http://localhost:3000,http://localhost:8081,http://127.0.0.1:5173,http://127.0.0.1:3000"
     ADMIN_EMAILS: str = "admin@saarathi.app,siddharth@saarathi.app"
     ADMIN_UIDS: str = "admin-uid,admin_saarathi_root"
 
@@ -72,9 +72,20 @@ class Settings(BaseSettings):
 
     @property
     def allowed_cors_origins(self) -> List[str]:
+        default_origins = [
+            "https://saarathi-web.vercel.app",
+            "https://saarathi-api.onrender.com",
+            "http://localhost:5173",
+            "http://localhost:3000",
+            "http://localhost:8081",
+            "http://127.0.0.1:5173",
+            "http://127.0.0.1:3000",
+        ]
         if not self.CORS_ALLOWED_ORIGINS:
-            return ["http://localhost:5173", "http://localhost:3000"]
-        return [origin.strip() for origin in self.CORS_ALLOWED_ORIGINS.split(",") if origin.strip()]
+            return default_origins
+        configured = [origin.strip() for origin in self.CORS_ALLOWED_ORIGINS.split(",") if origin.strip()]
+        # Merge configured with default origins so production domain is never accidentally locked out
+        return list(dict.fromkeys(configured + default_origins))
 
     @property
     def admin_uid_set(self) -> Set[str]:

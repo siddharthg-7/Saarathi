@@ -37,11 +37,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ userProfile, onUpdat
   const checkGatewayHealth = async () => {
     setCheckingHealth(true);
     try {
-      const res = await fetch('/api/health');
+      const res = await fetch('/v1/health');
       const data = await res.json();
       setHealthStatus(data);
     } catch (err) {
-      setHealthStatus({ status: 'offline', error: 'Failed to reach backend proxy' });
+      setHealthStatus({ status: 'offline', error: 'Failed to reach backend gateway' });
     } finally {
       setCheckingHealth(false);
     }

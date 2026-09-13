@@ -5,6 +5,10 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/v1/(.*)",
+      "destination": "https://saarathi-api.onrender.com/v1/$1"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

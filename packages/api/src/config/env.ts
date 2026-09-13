@@ -32,8 +32,26 @@ const getEnvVar = (key: string, fallback: string): string => {
   return fallback;
 };
 
+const isProductionEnv = (): boolean => {
+  try {
+    if (typeof import.meta !== 'undefined' && (import.meta as any)?.env?.PROD) {
+      return true;
+    }
+  } catch {}
+  try {
+    if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'production') {
+      return true;
+    }
+  } catch {}
+  return false;
+};
+
+const defaultApiBaseUrl = isProductionEnv()
+  ? 'https://saarathi-api.onrender.com/v1'
+  : 'http://localhost:8000/v1';
+
 export const env: AppEnv = {
-  apiBaseUrl: getEnvVar('VITE_API_BASE_URL', 'http://localhost:8000/v1'),
+  apiBaseUrl: getEnvVar('VITE_API_BASE_URL', defaultApiBaseUrl),
   firebaseApiKey: getEnvVar('VITE_FIREBASE_API_KEY', 'AIzaSyB4tj4lMaEa-cW_8d9Tdodz4iy5JSOlHQA'),
   firebaseAuthDomain: getEnvVar('VITE_FIREBASE_AUTH_DOMAIN', 'saarathi-331b4.firebaseapp.com'),
   firebaseProjectId: getEnvVar('VITE_FIREBASE_PROJECT_ID', 'saarathi-331b4'),

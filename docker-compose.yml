@@ -1,4 +1,5 @@
 services:
+  # 1. FastAPI Gateway Backend
   backend:
     build:
       context: .
@@ -11,8 +12,12 @@ services:
       - ENVIRONMENT=development
       - PORT=8000
       - HOST=0.0.0.0
+      - REDIS_URL=redis://redis:6379/0
     env_file:
       - ./backend/.env
+    depends_on:
+      redis:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/v1/health"]
       interval: 30s
@@ -20,6 +25,63 @@ services:
       retries: 3
     networks:
       - saarathi-network
+
+  # 2. Redis Message Broker & State Cache
+  redis:
+    image: redis:7-alpine
+    container_name: saarathi-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    networks:
+      - saarathi-network
+
+  # 3. Celery Async Task Worker (Voice dumps & telemetry rollups)
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: saarathi-worker
+    restart: unless-stopped
+    command: ["celery", "-A", "app.worker.celery_app", "worker", "--loglevel=info", "-c", "2"]
+    environment:
+      - ENVIRONMENT=development
+      - REDIS_URL=redis://redis:6379/0
+      - PYTHONPATH=/app
+    env_file:
+      - ./backend/.env
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - saarathi-network
+
+  # 4. Flower Monitoring Dashboard (Optional UI for Celery jobs)
+  flower:
+    image: mher/flower:2.0
+    container_name: saarathi-flower
+    restart: unless-stopped
+    ports:
+      - "5555:5555"
+    environment:
+      - CELERY_BROKER_URL=redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - saarathi-network
+
+volumes:
+  redis-data:
+    driver: local
 
 networks:
   saarathi-network:
