@@ -172,7 +172,7 @@ function createHybridModel(mode: HybridInferenceMode): GenerativeModel {
 const isTestEnv =
   typeof process !== 'undefined' &&
   (process.env?.NODE_ENV === 'test' || process.env?.VITEST === 'true');
-const INFERENCE_TIMEOUT_MS = isTestEnv ? 1_500 : 45_000;
+const INFERENCE_TIMEOUT_MS = isTestEnv ? 1_500 : 120_000;
 
 async function generateWithTimeout(model: GenerativeModel, prompt: string) {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -181,7 +181,7 @@ async function generateWithTimeout(model: GenerativeModel, prompt: string) {
       model.generateContent(prompt),
       new Promise<never>((_, reject) => {
         timeoutId = setTimeout(
-          () => reject(new Error('Inference request timed out after 45s.')),
+          () => reject(new Error('Inference request timed out after 120s.')),
           INFERENCE_TIMEOUT_MS
         );
       }),
