@@ -53,8 +53,14 @@ const defaultApiBaseUrl = isProductionEnv()
   ? 'https://saarathi-api.onrender.com/v1'
   : 'http://localhost:8000/v1';
 
+const normalizeApiBaseUrl = (rawUrl: string): string => {
+  const trimmed = rawUrl.trim().replace(/\/+$/, '');
+  if (!trimmed) return defaultApiBaseUrl;
+  return trimmed.endsWith('/v1') ? trimmed : `${trimmed}/v1`;
+};
+
 export const env: AppEnv = {
-  apiBaseUrl: getEnvVar('VITE_API_BASE_URL', defaultApiBaseUrl),
+  apiBaseUrl: normalizeApiBaseUrl(getEnvVar('VITE_API_BASE_URL', defaultApiBaseUrl)),
   firebaseApiKey: getEnvVar('VITE_FIREBASE_API_KEY', 'AIzaSyB4tj4lMaEa-cW_8d9Tdodz4iy5JSOlHQA'),
   firebaseAuthDomain: getEnvVar('VITE_FIREBASE_AUTH_DOMAIN', 'saarathi-331b4.firebaseapp.com'),
   firebaseProjectId: getEnvVar('VITE_FIREBASE_PROJECT_ID', 'saarathi-331b4'),

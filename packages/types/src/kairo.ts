@@ -69,7 +69,7 @@ export interface HybridInferenceMetadata {
   inferenceSource: HybridInferenceSource;
   modelUsed: string;
   appCheckInitialized: boolean;
-  appCheckMode: 'recaptcha-v3' | 'debug' | 'unconfigured';
+  appCheckMode: 'recaptcha-enterprise' | 'recaptcha-v3' | 'debug' | 'unconfigured';
   browserCapability: OnDeviceCapabilityState;
   latencyMs: number;
   timestamp: string;

@@ -124,7 +124,7 @@ const storage = getStorage(app);
 
 export interface AppCheckStatus {
   initialized: boolean;
-  mode: 'recaptcha-v3' | 'debug' | 'unconfigured';
+  mode: 'recaptcha-enterprise' | 'recaptcha-v3' | 'debug' | 'unconfigured';
   error?: string;
 }
 
@@ -165,7 +165,12 @@ if (typeof window !== 'undefined' && !isTestEnv) {
         isTokenAutoRefreshEnabled: true,
       });
       appCheckStatus.initialized = true;
-      appCheckStatus.mode = !isProdEnv && env.firebaseAppCheckDebugToken ? 'debug' : 'recaptcha-v3';
+      appCheckStatus.mode =
+        !isProdEnv && env.firebaseAppCheckDebugToken
+          ? 'debug'
+          : env.firebaseAppCheckProvider === 'v3'
+          ? 'recaptcha-v3'
+          : 'recaptcha-enterprise';
     } else if (!isProdEnv && env.firebaseAppCheckDebugToken) {
       // Debug token configured without a site key; site key is still required to initialize App Check
       appCheckStatus.mode = 'debug';

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useKairoStore } from '@saarathi/store';
 import { HybridInferenceMode } from '@saarathi/types';
+import { appCheckStatus } from '@saarathi/api';
 
 interface HybridStatusPanelProps {
   className?: string;
@@ -109,7 +110,7 @@ export const HybridStatusPanel: React.FC<HybridStatusPanelProps> = ({ className 
             <span className="text-text">
               {lastInferenceMeta
                 ? `${lastInferenceMeta.appCheckMode} (${lastInferenceMeta.appCheckInitialized ? 'active' : 'not initialized'})`
-                : 'pending'}
+                : `${appCheckStatus.mode} (${appCheckStatus.initialized ? 'active' : 'not initialized'})`}
             </span>
           </div>
           <div className="flex justify-between">

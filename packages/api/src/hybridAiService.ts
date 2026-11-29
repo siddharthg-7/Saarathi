@@ -116,6 +116,7 @@ export async function initializeOnDeviceModel(
     const win = window as unknown as {
       LanguageModel?: {
         create?: (opts?: {
+          expectedOutputs?: Array<{ type: string; languages: string[] }>;
           monitor?: (m: { addEventListener: (ev: string, cb: (e: { loaded?: number }) => void) => void }) => void;
         }) => Promise<{ destroy?: () => void }>;
       };
@@ -123,6 +124,7 @@ export async function initializeOnDeviceModel(
 
     if (win.LanguageModel?.create) {
       const session = await win.LanguageModel.create({
+        expectedOutputs: [{ type: 'text', languages: ['en'] }],
         monitor(m) {
           m.addEventListener('downloadprogress', (e) => {
             if (typeof e.loaded === 'number' && onProgress) {
@@ -154,12 +156,39 @@ function createHybridModel(mode: HybridInferenceMode): GenerativeModel {
 
   const params: HybridParams = {
     mode: mapInferenceMode(mode),
+    onDeviceParams: {
+      createOptions: {
+        expectedOutputs: [{ type: 'text', languages: ['en'] }],
+      },
+    },
     inCloudParams: {
       model: DEFAULT_CLOUD_HYBRID_MODEL,
     },
   };
 
   return getGenerativeModel(ai, params);
+}
+
+const isTestEnv =
+  typeof process !== 'undefined' &&
+  (process.env?.NODE_ENV === 'test' || process.env?.VITEST === 'true');
+const INFERENCE_TIMEOUT_MS = isTestEnv ? 1_500 : 45_000;
+
+async function generateWithTimeout(model: GenerativeModel, prompt: string) {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      model.generateContent(prompt),
+      new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(
+          () => reject(new Error('Inference request timed out after 45s.')),
+          INFERENCE_TIMEOUT_MS
+        );
+      }),
+    ]);
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+  }
 }
 
 function extractJsonPayload(rawText: string): Record<string, unknown> | null {
@@ -339,7 +368,7 @@ Rules:
 User message: ${userMessage}`;
 
   const model = createHybridModel(mode);
-  const result = await model.generateContent(prompt);
+  const result = await generateWithTimeout(model, prompt);
   const rawText = result.response.text();
   const inferenceSource = mapInferenceSource(result.response.inferenceSource);
   const latencyMs = Date.now() - start;
@@ -404,7 +433,7 @@ Do not invent deadlines or dates not present in the transcript.
 Transcript: ${transcript}`;
 
   const model = createHybridModel(mode);
-  const result = await model.generateContent(prompt);
+  const result = await generateWithTimeout(model, prompt);
   const rawText = result.response.text();
   const inferenceSource = mapInferenceSource(result.response.inferenceSource);
   const latencyMs = Date.now() - start;
