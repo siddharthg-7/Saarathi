@@ -47,7 +47,7 @@ export const MLInsightsCard: React.FC<MLInsightsCardProps> = ({
       userId,
       tasks,
     });
-  }, [userId, tasks.length]);
+  }, [userId, tasks, refreshAllMLInsights]);
 
   const tasksWithExplanations = Object.values(taskRiskMap).filter((p) => p.explanation);
 

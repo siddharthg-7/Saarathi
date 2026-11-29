@@ -3,6 +3,9 @@ export interface AppEnv {
   firebaseApiKey: string;
   firebaseAuthDomain: string;
   firebaseProjectId: string;
+  firebaseAppCheckSiteKey: string;
+  firebaseAppCheckProvider: 'enterprise' | 'v3';
+  firebaseAppCheckDebugToken: string;
   appName: string;
   enableMockFallback: boolean;
 }
@@ -55,6 +58,10 @@ export const env: AppEnv = {
   firebaseApiKey: getEnvVar('VITE_FIREBASE_API_KEY', 'AIzaSyB4tj4lMaEa-cW_8d9Tdodz4iy5JSOlHQA'),
   firebaseAuthDomain: getEnvVar('VITE_FIREBASE_AUTH_DOMAIN', 'saarathi-331b4.firebaseapp.com'),
   firebaseProjectId: getEnvVar('VITE_FIREBASE_PROJECT_ID', 'saarathi-331b4'),
+  firebaseAppCheckSiteKey: getEnvVar('VITE_FIREBASE_APPCHECK_SITE_KEY', ''),
+  firebaseAppCheckProvider:
+    getEnvVar('VITE_FIREBASE_APPCHECK_PROVIDER', 'enterprise') === 'v3' ? 'v3' : 'enterprise',
+  firebaseAppCheckDebugToken: getEnvVar('VITE_FIREBASE_APPCHECK_DEBUG_TOKEN', ''),
   appName: getEnvVar('VITE_APP_NAME', 'Saarathi OS'),
   enableMockFallback: getEnvVar('VITE_ENABLE_MOCK_FALLBACK', 'true') !== 'false',
 };

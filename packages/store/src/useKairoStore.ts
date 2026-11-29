@@ -1,7 +1,26 @@
 import { create } from 'zustand';
-import { KairoMessage, KairoVisualState, KairoSuggestedAction, KairoVoicePersona } from '@saarathi/types';
+import {
+  KairoMessage,
+  KairoVisualState,
+  KairoSuggestedAction,
+  KairoVoicePersona,
+  HybridInferenceMode,
+  HybridExecutionStatus,
+  HybridInferenceMetadata,
+  OnDeviceCapabilityState,
+} from '@saarathi/types';
 import { initialKairoChatHistory } from './data/initialData';
-import { kairoApi, auth, env, TelemetryClient, LiveVoiceClient } from '@saarathi/api';
+import {
+  kairoApi,
+  auth,
+  env,
+  TelemetryClient,
+  LiveVoiceClient,
+  generateKairoHybridResponse,
+  checkOnDeviceAvailability,
+  initializeOnDeviceModel,
+  appCheckStatus,
+} from '@saarathi/api';
 
 let activeLiveVoiceClient: LiveVoiceClient | null = null;
 
@@ -15,8 +34,17 @@ interface KairoState {
   liveTranscript: string;
   selectedVoicePersona: KairoVoicePersona;
   visualState: KairoVisualState;
+  hybridMode: HybridInferenceMode;
+  executionStatus: HybridExecutionStatus;
+  browserCapability: OnDeviceCapabilityState;
+  modelDownloadProgress: number | null;
+  lastInferenceMeta: HybridInferenceMetadata | null;
+  lastError: string | null;
   actionCallback: ((action: KairoSuggestedAction) => void) | null;
   setVisualState: (state: KairoVisualState) => void;
+  setHybridMode: (mode: HybridInferenceMode) => void;
+  refreshDiagnostics: () => Promise<void>;
+  initializeLocalModel: () => Promise<void>;
   setListening: (listening: boolean) => void;
   setSpeaking: (speaking: boolean) => void;
   toggleSpeechSynthesis: () => void;
@@ -40,9 +68,36 @@ export const useKairoStore = create<KairoState>((set, get) => ({
   liveTranscript: '',
   selectedVoicePersona: 'Puck',
   visualState: 'IDLE',
+  hybridMode: 'prefer_on_device',
+  executionStatus: appCheckStatus.initialized ? 'ready' : 'idle',
+  browserCapability: 'unknown',
+  modelDownloadProgress: null,
+  lastInferenceMeta: null,
+  lastError: null,
   actionCallback: null,
 
   setVisualState: (visualState) => set({ visualState }),
+  setHybridMode: (hybridMode) => set({ hybridMode }),
+  refreshDiagnostics: async () => {
+    const browserCapability = await checkOnDeviceAvailability();
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    set({
+      browserCapability,
+      executionStatus: isOffline ? 'offline' : get().executionStatus === 'idle' ? 'ready' : get().executionStatus,
+    });
+  },
+  initializeLocalModel: async () => {
+    set({ executionStatus: 'waiting_for_model', modelDownloadProgress: 0, lastError: null });
+    const res = await initializeOnDeviceModel((pct) => {
+      set({ modelDownloadProgress: pct });
+    });
+    set({
+      browserCapability: res.capability,
+      modelDownloadProgress: null,
+      executionStatus: res.capability === 'available' ? 'ready' : 'failed',
+      lastError: res.capability === 'available' ? null : res.message,
+    });
+  },
   setListening: (isListening) => set({
     isListening,
     visualState: isListening ? 'LISTENING' : get().isThinking ? 'THINKING' : get().isSpeaking ? 'SPEAKING' : 'IDLE'
@@ -167,6 +222,8 @@ export const useKairoStore = create<KairoState>((set, get) => ({
       chatHistory: [...state.chatHistory, userMsgObj, assistantMsgObj],
       isThinking: true,
       visualState: 'THINKING',
+      executionStatus: 'checking_availability',
+      lastError: null,
     }));
 
     // Emit message sent telemetry (data minimization: no message text)
@@ -174,6 +231,109 @@ export const useKairoStore = create<KairoState>((set, get) => ({
       sessionId,
       messageType: 'text',
     }).catch(() => {});
+
+    const currentMode = get().hybridMode;
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+
+    if (isOffline && currentMode === 'only_in_cloud') {
+      set((state) => {
+        const history = [...state.chatHistory];
+        const lastMsg = history[history.length - 1];
+        if (lastMsg && lastMsg.id === assistantMsgId) {
+          lastMsg.message = 'You are currently offline and Cloud-only mode is selected. Switch to Prefer On-Device or reconnect to run cloud inference.';
+          lastMsg.source = 'offline-unavailable';
+        }
+        return {
+          chatHistory: history,
+          isThinking: false,
+          visualState: 'ERROR',
+          executionStatus: 'offline',
+          lastError: 'Network offline while ONLY_IN_CLOUD mode is active.',
+        };
+      });
+      return;
+    }
+
+    // Primary Path: Client-side Firebase AI Logic Hybrid Inference
+    try {
+      const hybridRes = await generateKairoHybridResponse(userMessage, {
+        mode: currentMode,
+        context,
+      });
+
+      const resolvedStatus: HybridExecutionStatus =
+        hybridRes.metadata.inferenceSource === 'on_device'
+          ? 'running_on_device'
+          : hybridRes.metadata.inferenceSource === 'in_cloud'
+          ? 'using_cloud'
+          : 'ready';
+
+      set((state) => {
+        const history = [...state.chatHistory];
+        const lastMsg = history[history.length - 1];
+        if (lastMsg && lastMsg.id === assistantMsgId) {
+          lastMsg.message = hybridRes.reply;
+          lastMsg.source =
+            hybridRes.metadata.inferenceSource === 'on_device'
+              ? 'firebase-ai-on-device'
+              : hybridRes.metadata.inferenceSource === 'in_cloud'
+              ? 'firebase-ai-cloud'
+              : 'firebase-ai-hybrid';
+          lastMsg.hybridMeta = hybridRes.metadata;
+          if (hybridRes.suggestedActions.length > 0) {
+            lastMsg.suggestedActions = hybridRes.suggestedActions;
+          }
+        }
+        return {
+          chatHistory: history,
+          isThinking: false,
+          visualState: 'SUCCESS',
+          executionStatus: resolvedStatus,
+          browserCapability: hybridRes.metadata.browserCapability,
+          lastInferenceMeta: hybridRes.metadata,
+          lastError: null,
+        };
+      });
+
+      setTimeout(() => {
+        if (get().visualState === 'SUCCESS') set({ visualState: 'IDLE' });
+      }, 1200);
+
+      TelemetryClient.trackKairo('kairo_response_received', {
+        sessionId,
+        responseLatencyMs: hybridRes.metadata.latencyMs,
+        source: `firebase-ai-${hybridRes.metadata.inferenceSource}`,
+      }).catch(() => {});
+
+      return;
+    } catch (hybridErr) {
+      const errMessage =
+        hybridErr instanceof Error ? hybridErr.message : 'Firebase AI Logic request failed';
+
+      // When strictly testing ONLY_ON_DEVICE, do not mask unavailability with cloud/backend fallback
+      if (currentMode === 'only_on_device') {
+        const cap = await checkOnDeviceAvailability();
+        set((state) => {
+          const history = [...state.chatHistory];
+          const lastMsg = history[history.length - 1];
+          if (lastMsg && lastMsg.id === assistantMsgId) {
+            lastMsg.message = `On-device inference is unavailable in this browser environment (capability: ${cap}). Details: ${errMessage}`;
+            lastMsg.source = 'on-device-unavailable';
+          }
+          return {
+            chatHistory: history,
+            isThinking: false,
+            visualState: 'ERROR',
+            executionStatus: isOffline ? 'offline' : 'failed',
+            browserCapability: cap,
+            lastError: errMessage,
+          };
+        });
+        return;
+      }
+
+      set({ lastError: errMessage });
+    }
 
     let token = '';
     try {
@@ -209,17 +369,25 @@ export const useKairoStore = create<KairoState>((set, get) => ({
         set((state) => {
           const history = [...state.chatHistory];
           const lastMsg = history[history.length - 1];
+          const isMock = restResponse.source === 'kairo-local-engine';
+          const firebaseErr = state.lastError;
           if (lastMsg && lastMsg.id === assistantMsgId) {
-            lastMsg.message = restResponse.message;
-            lastMsg.source = restResponse.source || 'kairo-rest-engine';
-            if (restResponse.suggestedActions) {
-              lastMsg.suggestedActions = restResponse.suggestedActions;
+            if (isMock && firebaseErr) {
+              lastMsg.message = `Cloud inference failed: ${firebaseErr}`;
+              lastMsg.source = 'ai-request-failed';
+            } else {
+              lastMsg.message = restResponse.message;
+              lastMsg.source = restResponse.source || 'kairo-rest-engine';
+              if (restResponse.suggestedActions) {
+                lastMsg.suggestedActions = restResponse.suggestedActions;
+              }
             }
           }
           return {
             chatHistory: history,
             isThinking: false,
-            visualState: 'SUCCESS',
+            visualState: isMock && firebaseErr ? 'ERROR' : 'SUCCESS',
+            executionStatus: isMock && firebaseErr ? 'failed' : 'using_cloud',
           };
         });
 
@@ -237,14 +405,18 @@ export const useKairoStore = create<KairoState>((set, get) => ({
         set((state) => {
           const history = [...state.chatHistory];
           const lastMsg = history[history.length - 1];
+          const firebaseErr = state.lastError;
           if (lastMsg && lastMsg.id === assistantMsgId) {
-            lastMsg.message = `I've analyzed your request: "${userMessage}". Based on your schedule and peak energy window (09:30 AM - 11:30 AM), I recommend completing high-priority coding tasks first to build momentum.`;
-            lastMsg.source = 'kairo-local-engine';
+            lastMsg.message = firebaseErr
+              ? `Cloud inference failed: ${firebaseErr}`
+              : `Unable to reach AI service. Please check your connection or switch to an on-device mode.`;
+            lastMsg.source = 'ai-request-failed';
           }
           return {
             chatHistory: history,
             isThinking: false,
-            visualState: 'IDLE',
+            visualState: 'ERROR',
+            executionStatus: 'failed',
           };
         });
 

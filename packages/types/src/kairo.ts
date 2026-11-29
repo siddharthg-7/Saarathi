@@ -26,10 +26,54 @@ export interface KairoSuggestedAction {
   goal?: Record<string, unknown>;
   reminder?: Record<string, unknown>;
   updates?: Record<string, unknown>;
+  parameters?: Record<string, unknown>;
   status?: string;
   snoozeMinutes?: number;
   requiresConfirmation?: boolean;
+  approved?: boolean;
   label: string;
+}
+
+export type HybridInferenceMode =
+  | 'prefer_on_device'
+  | 'only_on_device'
+  | 'prefer_in_cloud'
+  | 'only_in_cloud';
+
+export type HybridInferenceSource =
+  | 'on_device'
+  | 'in_cloud'
+  | 'unknown'
+  | 'backend_fallback';
+
+export type HybridExecutionStatus =
+  | 'idle'
+  | 'initializing'
+  | 'checking_availability'
+  | 'waiting_for_model'
+  | 'running_on_device'
+  | 'using_cloud'
+  | 'offline'
+  | 'failed'
+  | 'ready';
+
+export type OnDeviceCapabilityState =
+  | 'available'
+  | 'downloadable'
+  | 'downloading'
+  | 'unavailable'
+  | 'unknown';
+
+export interface HybridInferenceMetadata {
+  configuredMode: HybridInferenceMode;
+  inferenceSource: HybridInferenceSource;
+  modelUsed: string;
+  appCheckInitialized: boolean;
+  appCheckMode: 'recaptcha-v3' | 'debug' | 'unconfigured';
+  browserCapability: OnDeviceCapabilityState;
+  latencyMs: number;
+  timestamp: string;
+  error?: string;
 }
 
 export interface KairoMessage {
@@ -38,6 +82,7 @@ export interface KairoMessage {
   message: string;
   timestamp: string;
   source?: string;
+  hybridMeta?: HybridInferenceMetadata;
   retrievedMemories?: HybridSearchResult[];
   suggestedActions?: KairoSuggestedAction[];
   requiresConfirmation?: boolean;

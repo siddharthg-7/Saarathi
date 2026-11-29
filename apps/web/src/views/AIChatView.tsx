@@ -18,6 +18,7 @@ import { KairoMessage, KairoSuggestedAction, Task, ViewType, KairoVoicePersona, 
 import { useKairoStore, useTaskStore } from '@saarathi/store';
 import { MemoryProvenanceBadge } from '../components/memory/MemoryProvenanceBadge';
 import { KairoOrb } from '../components/kairo/KairoOrb';
+import { HybridStatusPanel } from '../components/kairo/HybridStatusPanel';
 import { Radio, Headphones, CheckCircle2 as CheckIcon } from 'lucide-react';
 
 interface AIChatViewProps {
@@ -151,7 +152,9 @@ export const AIChatView: React.FC<AIChatViewProps> = ({
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
-        } catch {}
+        } catch {
+          // Ignore speech recognition stop errors
+        }
       }
       setListening(false);
       return;
@@ -367,6 +370,9 @@ export const AIChatView: React.FC<AIChatViewProps> = ({
         </div>
       </div>
 
+      {/* Hybrid AI Execution Status & Details Panel */}
+      <HybridStatusPanel className="px-4 py-2 mb-3 rounded-2xl bg-surface border border-border shadow-sm shrink-0" />
+
       {/* Live Streaming Subtitle Banner */}
       {liveVoiceActive && (
         <div className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-primary/15 via-rose-500/10 to-indigo-500/15 border border-primary/20 flex items-center justify-between gap-3 text-xs mb-3 shadow-sm shrink-0">
@@ -462,7 +468,18 @@ export const AIChatView: React.FC<AIChatViewProps> = ({
                   </div>
                 )}
 
-              <div className="text-[10px] text-muted text-right font-mono">{msg.timestamp}</div>
+              <div className="flex items-center justify-between gap-2 text-[10px] text-muted font-mono">
+                <span>
+                  {msg.hybridMeta
+                    ? msg.hybridMeta.inferenceSource === 'on_device'
+                      ? 'On-device'
+                      : msg.hybridMeta.inferenceSource === 'in_cloud'
+                      ? 'Cloud'
+                      : 'Hybrid (source unreported)'
+                    : ''}
+                </span>
+                <span>{msg.timestamp}</span>
+              </div>
             </div>
           </div>
         ))}

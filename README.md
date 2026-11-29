@@ -18,7 +18,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Status-Active_Development-6366F1?style=flat-square" alt="Status" />
   <img src="https://img.shields.io/badge/Platform-iOS_|_Android_|_Web-10B981?style=flat-square" alt="Platform" />
-  <img src="https://img.shields.io/badge/AI_Engine-Llama_3.3_|_Deepgram-F59E0B?style=flat-square" alt="AI Engine" />
+  <img src="https://img.shields.io/badge/AI_Engine-Firebase_AI_Logic_|_Gemini_Nano_+_3.5_Flash_Lite-F59E0B?style=flat-square" alt="AI Engine" />
   <img src="https://img.shields.io/badge/Database-Firestore_|_Supabase_PGVector-06B6D4?style=flat-square" alt="Database" />
 </p>
 
@@ -30,7 +30,82 @@
 
 **Saarathi** is a next-generation productivity operating system designed to bridge the gap between human intention and execution. Rather than acting as a static to-do list, Saarathi acts as an autonomous life companion that understands your cognitive energy levels, detects early signs of burnout and task avoidance, and dynamically recalibrates your day.
 
-At the core of the ecosystem is **Kairo** — a calm, context-aware AI assistant inspired by executive personal aides. Kairo doesn't just respond to prompts; it observes user habits, synthesizes unstructured voice brain dumps into structured projects, reasons over long-term vector memories, and executes real actions seamlessly across mobile and web.
+At the core of the ecosystem is **Kairo** — a calm, context-aware AI assistant inspired by executive personal aides. Kairo doesn't just respond to prompts; it observes user habits, synthesizes unstructured voice brain dumps into structured projects, and executes real user-approved actions across your workspace.
+
+---
+
+## Adaptive Hybrid Intelligence (#BuildHybridAI 2026)
+
+### Problem Statement & Why Hybrid AI Is Necessary
+Personal productivity tools fail at two extremes: cloud-only assistants stop working when connectivity drops and send every routine note to remote servers, while local-only models lack the reasoning capacity for complex multi-day planning and cannot run on unsupported browsers. **Saarathi** solves this by combining **on-device Gemini Nano** (for low-latency, privacy-preserving quick task extraction and offline support) with **cloud-hosted Gemini (`gemini-3.5-flash-lite`)** via **Firebase AI Logic** (for complex planning and automatic fallback when local models are unavailable).
+
+### Hybrid AI Architecture
+```
+USER (Web / Chrome 139+)
+  |
+  v
+SAARATHI WEB APP (React 19 + Zustand + IndexedDB)
+  |
+  v
+KAIRO AI / VOICE BRAIN DUMP
+  |
+  v
+FIREBASE APP CHECK (ReCaptchaEnterpriseProvider, !isProdEnv debug guard)
+  |
+  v
+FIREBASE AI LOGIC SDK (firebase/ai v12.17.0 — getGenerativeModel)
+  |
+  +-----------------------------------+
+  | InferenceMode.PREFER_ON_DEVICE /  |
+  | ONLY_ON_DEVICE / PREFER_IN_CLOUD /|
+  | ONLY_IN_CLOUD                     |
+  +-----------------+-----------------+
+                    |
+        +-----------+-----------+
+        v                       v
+  ON-DEVICE MODEL         CLOUD MODEL
+  (Chrome Gemini Nano)    (gemini-3.5-flash-lite)
+        |                       |
+        +-----------+-----------+
+                    |
+                    v
+  STRUCTURED JSON VALIDATION + inferenceSource TELEMETRY
+                    |
+                    v
+  USER APPROVAL -> ZUSTAND + FIRESTORE (IndexedDB persistentLocalCache)
+```
+
+### Firebase AI Logic & App Check Implementation
+* **Hybrid Client (`packages/api/src/hybridAiService.ts`):** Uses `getAI(app, { backend: new GoogleAIBackend() })` and `getGenerativeModel(ai, { mode, inCloudParams: { model: 'gemini-3.5-flash-lite' } })` supporting all four SDK `InferenceMode`s (`PREFER_ON_DEVICE`, `ONLY_ON_DEVICE`, `PREFER_IN_CLOUD`, `ONLY_IN_CLOUD`).
+* **Observability (`apps/web/src/components/kairo/HybridStatusPanel.tsx`):** Reads `result.response.inferenceSource` (`on_device` | `in_cloud`) directly from the SDK response—never fabricating local/cloud status. Includes a user-gesture **Initialize / Download Local Model** button for Chrome's Prompt API.
+* **User-Approved Action Execution (`apps/web/src/App.tsx`):** Validates structured JSON actions (`CREATE_TASK`, `UPDATE_TASK`, `RESCHEDULE_TASK`, `COMPLETE_TASK`, `DELETE_TASK`, `CREATE_REMINDER`, `SNOOZE_REMINDER`, `CREATE_GOAL`) and executes them through existing Zustand/Firestore stores upon user approval, forcing confirmation on `DELETE_TASK`.
+* **Firebase App Check (`packages/api/src/firebase.ts`):** Initializes `initializeAppCheck` with `ReCaptchaEnterpriseProvider` (or `ReCaptchaV3Provider`) prior to AI Logic calls. `self.FIREBASE_APPCHECK_DEBUG_TOKEN` is strictly guarded by `!isProdEnv` so debug tokens cannot be enabled in production builds.
+
+### Offline Capabilities & Browser Limitations
+* **What Works Offline:** Previously synchronized tasks remain accessible via Firestore `persistentLocalCache` + `persistentMultipleTabManager` (IndexedDB). Local task creation/edits are queued locally and synchronize automatically when connectivity returns. When Chrome's on-device Gemini Nano model is downloaded and initialized, supported `only_on_device` / `prefer_on_device` task-extraction prompts can execute locally without internet.
+* **Limitations:** On-device inference requires **Chrome Desktop v139+** with built-in Prompt API / Gemini Nano hardware & storage support and must be triggered by a user gesture. Not all AI features work offline—`only_in_cloud` requests and browsers without Gemini Nano fail honestly with an explicit offline/unavailable status rather than simulating AI responses.
+
+### Local Installation & Environment Variables
+```bash
+npm install
+npm run dev
+```
+Configure `apps/web/.env` (see `apps/web/.env.example`):
+* `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID` — Firebase Web App config.
+* `VITE_FIREBASE_APPCHECK_SITE_KEY` — reCAPTCHA Enterprise (or v3) site key from Firebase Console → App Check.
+* `VITE_FIREBASE_APPCHECK_PROVIDER` — `enterprise` (default) or `v3`.
+* `VITE_FIREBASE_APPCHECK_DEBUG_TOKEN` — Set to `true` for localhost development only; **never set in production**.
+* `VITE_API_BASE_URL` — Optional FastAPI backend URL (`http://localhost:8000/v1` locally).
+
+### Testing & Hackathon Changes
+```bash
+npm run lint:types --workspace=saarathi-web
+npm run build --workspace=saarathi-web
+npm test --workspace=saarathi-web
+python -m pytest backend/tests/test_kairo_assistant.py -q
+```
+* **Hackathon Changes Disclosure:** See [docs/HACKATHON_CHANGES.md](./docs/HACKATHON_CHANGES.md) for the exact separation between pre-existing Saarathi features and #BuildHybridAI 2026 additions, and [docs/FINAL_VALIDATION_REPORT.md](./docs/FINAL_VALIDATION_REPORT.md) for verified test results.
+* **License:** MIT ([LICENSE](./LICENSE)).
 
 ---
 

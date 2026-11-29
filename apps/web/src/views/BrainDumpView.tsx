@@ -14,7 +14,7 @@ import {
   CloudUpload,
 } from 'lucide-react';
 import { Task, EnergyLevel } from '@saarathi/types';
-import { auth, env } from '@saarathi/api';
+import { auth, env, extractBrainDumpHybrid } from '@saarathi/api';
 import { useResilienceStore } from '@saarathi/store';
 
 interface BrainDumpViewProps {
@@ -74,6 +74,32 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({ onAddTask }) => {
       'I need to revise DBMS relational indexing for my exam, complete the full-stack API integration for Saarathi OS before 8 PM, go for a 45-minute gym session, and call my mother.';
 
     setTranscript(mockTranscript);
+
+    // Primary Path: Client-side Firebase AI Logic Hybrid Inference (supports on-device & cloud fallback)
+    try {
+      const hybridResult = await extractBrainDumpHybrid(mockTranscript, 'prefer_on_device');
+      if (hybridResult.tasks.length > 0) {
+        setExtractedTasks(
+          hybridResult.tasks.map((t) => ({
+            title: t.title || 'Untitled Task',
+            estimatedDuration: t.estimatedDuration || 30,
+            energyRequired: t.energyRequired || 'Medium',
+            category: t.category || 'General',
+            aiSummary: `${t.aiSummary || 'Extracted task.'} (${
+              hybridResult.metadata.inferenceSource === 'on_device'
+                ? 'On-device'
+                : hybridResult.metadata.inferenceSource === 'in_cloud'
+                ? 'Cloud'
+                : 'Hybrid'
+            })`,
+          }))
+        );
+        setIsProcessing(false);
+        return;
+      }
+    } catch {
+      // Fall through to offline queue or backend WebSocket if hybrid inference fails
+    }
 
     // If clearly offline, queue locally with the exact reassurance message
     if (networkStatus === 'offline') {

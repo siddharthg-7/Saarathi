@@ -8,6 +8,14 @@ import {
   Firestore,
 } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
+import {
+  initializeAppCheck,
+  ReCaptchaEnterpriseProvider,
+  ReCaptchaV3Provider,
+  AppCheck,
+} from 'firebase/app-check';
+import { getAI, GoogleAIBackend, AI } from 'firebase/ai';
+import { env } from './config/env';
 
 // Static environment variable resolution for Vite and React Native / Expo bundlers
 const getFirebaseApiKey = (): string => {
@@ -114,4 +122,67 @@ try {
 
 const storage = getStorage(app);
 
-export { app, auth, db, storage };
+export interface AppCheckStatus {
+  initialized: boolean;
+  mode: 'recaptcha-v3' | 'debug' | 'unconfigured';
+  error?: string;
+}
+
+let appCheck: AppCheck | null = null;
+const appCheckStatus: AppCheckStatus = {
+  initialized: false,
+  mode: 'unconfigured',
+};
+
+// Initialize Firebase App Check before Firebase AI Logic requests (browser only)
+const isTestEnv =
+  typeof process !== 'undefined' &&
+  (process.env?.NODE_ENV === 'test' || process.env?.VITEST === 'true');
+
+const isProdEnv = (() => {
+  try {
+    if (typeof import.meta !== 'undefined' && (import.meta as any)?.env?.PROD) return true;
+  } catch {}
+  return typeof process !== 'undefined' && process.env?.NODE_ENV === 'production';
+})();
+
+if (typeof window !== 'undefined' && !isTestEnv) {
+  try {
+    // Only enable App Check debug token in non-production builds before initializeAppCheck
+    if (!isProdEnv && env.firebaseAppCheckDebugToken) {
+      (self as unknown as Record<string, unknown>).FIREBASE_APPCHECK_DEBUG_TOKEN =
+        env.firebaseAppCheckDebugToken === 'true' ? true : env.firebaseAppCheckDebugToken;
+    }
+
+    if (env.firebaseAppCheckSiteKey) {
+      const provider =
+        env.firebaseAppCheckProvider === 'v3'
+          ? new ReCaptchaV3Provider(env.firebaseAppCheckSiteKey)
+          : new ReCaptchaEnterpriseProvider(env.firebaseAppCheckSiteKey);
+
+      appCheck = initializeAppCheck(app, {
+        provider,
+        isTokenAutoRefreshEnabled: true,
+      });
+      appCheckStatus.initialized = true;
+      appCheckStatus.mode = !isProdEnv && env.firebaseAppCheckDebugToken ? 'debug' : 'recaptcha-v3';
+    } else if (!isProdEnv && env.firebaseAppCheckDebugToken) {
+      // Debug token configured without a site key; site key is still required to initialize App Check
+      appCheckStatus.mode = 'debug';
+      appCheckStatus.error = 'VITE_FIREBASE_APPCHECK_SITE_KEY is missing.';
+    }
+  } catch (err) {
+    appCheckStatus.error = err instanceof Error ? err.message : 'App Check initialization failed';
+    console.warn('[Firebase] App Check initialization warning:', appCheckStatus.error);
+  }
+}
+
+// Initialize Firebase AI Logic (Gemini Developer API backend with hybrid support)
+let ai: AI | null = null;
+try {
+  ai = getAI(app, { backend: new GoogleAIBackend() });
+} catch (err) {
+  console.warn('[Firebase] AI Logic initialization warning:', err);
+}
+
+export { app, auth, db, storage, appCheck, appCheckStatus, ai };

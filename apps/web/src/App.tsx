@@ -118,6 +118,81 @@ function AppContent() {
     };
   }, [isAuthenticated, userProfile?.id]);
 
+  // 1b. Wire Kairo User-Approved Action Execution to existing productivity stores
+  useEffect(() => {
+    useKairoStore.getState().setActionCallback((action) => {
+      const params = action.parameters || {};
+      const taskStore = useTaskStore.getState();
+      const goalStore = useHabitGoalStore.getState();
+      const notifStore = useNotificationStore.getState();
+
+      switch (action.actionType) {
+        case 'CREATE_TASK': {
+          const title = String(params.title || action.task?.title || '').trim();
+          if (!title) return;
+          taskStore.addTask({
+            title,
+            category: String(params.category || 'General'),
+            energyRequired: (params.energyRequired as 'Low' | 'Medium' | 'High') || 'Medium',
+            deadline: typeof params.deadline === 'string' ? params.deadline : undefined,
+          });
+          toast.success(`Task created: ${title}`);
+          break;
+        }
+        case 'UPDATE_TASK':
+        case 'RESCHEDULE_TASK': {
+          const taskId = action.taskId || (typeof params.taskId === 'string' ? params.taskId : '');
+          if (!taskId) return;
+          const updates = action.updates || params;
+          taskStore.updateTask(taskId, updates);
+          toast.success('Task updated.');
+          break;
+        }
+        case 'CREATE_REMINDER': {
+          const title = String(params.title || action.reminder?.title || '').trim();
+          if (!title) return;
+          notifStore.addNotification({
+            title,
+            message: `Reminder scheduled${params.scheduledTime ? ` for ${params.scheduledTime}` : ''}.`,
+            type: 'task_reminder',
+          });
+          toast.success(`Reminder added: ${title}`);
+          break;
+        }
+        case 'SNOOZE_REMINDER': {
+          const reminderId =
+            action.reminderId || (typeof params.reminderId === 'string' ? params.reminderId : '');
+          const minutes = action.snoozeMinutes || Number(params.snoozeMinutes) || 15;
+          if (reminderId) {
+            notifStore.snoozeReminder(reminderId, minutes as any);
+            toast.info(`Reminder snoozed for ${minutes}m.`);
+          }
+          break;
+        }
+        case 'CREATE_GOAL': {
+          const title = String(params.title || action.goal?.title || '').trim();
+          if (!title) return;
+          goalStore.addGoal({
+            id: `goal_${Date.now()}`,
+            title,
+            description: typeof params.description === 'string' ? params.description : '',
+            category: String(params.category || 'Personal'),
+            targetDate:
+              typeof params.targetDate === 'string'
+                ? params.targetDate
+                : new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
+            progress: 0,
+            milestones: [],
+          } as any);
+          toast.success(`Goal created: ${title}`);
+          break;
+        }
+        default:
+          break;
+      }
+    });
+  }, []);
+
   // 2. Refresh analytics matrix when tasks or habits change
   useEffect(() => {
     if (tasks.length > 0 || habits.length > 0) {
@@ -181,7 +256,9 @@ function AppContent() {
       localStorage.removeItem('saarathi-memory-storage');
       localStorage.removeItem('saarathi-auth-storage');
       sessionStorage.clear();
-    } catch {}
+    } catch {
+      // Ignore storage access errors in restricted browser contexts
+    }
 
     // 4. Ensure modals are closed and redirect to public landing page
     setAuthModalMode(null);

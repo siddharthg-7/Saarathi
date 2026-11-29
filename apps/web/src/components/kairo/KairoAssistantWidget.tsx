@@ -22,6 +22,7 @@ import { KairoSuggestedAction, Task, ViewType, KairoVoicePersona, KAIRO_VOICE_PE
 import { useKairoStore, useTaskStore } from '@saarathi/store';
 import { MemoryProvenanceBadge } from '../memory/MemoryProvenanceBadge';
 import { KairoOrb } from './KairoOrb';
+import { HybridStatusPanel } from './HybridStatusPanel';
 import { Radio, Headphones } from 'lucide-react';
 
 interface KairoAssistantWidgetProps {
@@ -156,7 +157,9 @@ export const KairoAssistantWidget: React.FC<KairoAssistantWidgetProps> = ({
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
-        } catch {}
+        } catch {
+          // Ignore speech recognition stop errors
+        }
       }
       setListening(false);
       return;
@@ -446,6 +449,9 @@ export const KairoAssistantWidget: React.FC<KairoAssistantWidgetProps> = ({
               </div>
             </div>
 
+            {/* Hybrid AI Execution Status & Technical Details Strip */}
+            <HybridStatusPanel className="px-4 py-1.5 border-b border-border bg-surface shrink-0" />
+
             {/* Live Streaming Subtitle Banner */}
             {liveVoiceActive && (
               <div className="px-4 py-2 bg-gradient-to-r from-primary/15 via-rose-500/10 to-indigo-500/15 border-b border-primary/20 flex items-center justify-between gap-3 text-xs shrink-0">
@@ -521,8 +527,17 @@ export const KairoAssistantWidget: React.FC<KairoAssistantWidgetProps> = ({
                         </div>
                       )}
 
-                    <div className="text-[9px] text-muted text-right font-mono">
-                      {msg.timestamp}
+                    <div className="flex items-center justify-between gap-2 text-[9px] text-muted font-mono">
+                      <span>
+                        {msg.hybridMeta
+                          ? msg.hybridMeta.inferenceSource === 'on_device'
+                            ? 'On-device'
+                            : msg.hybridMeta.inferenceSource === 'in_cloud'
+                            ? 'Cloud'
+                            : 'Hybrid (source unreported)'
+                          : ''}
+                      </span>
+                      <span>{msg.timestamp}</span>
                     </div>
                   </div>
                 </div>
