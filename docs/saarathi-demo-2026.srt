@@ -1,0 +1,23 @@
+1
+00:00:00,150 --> 00:00:13,776
+Cloud-only AI assistants stop working offline and send every routine note to remote servers. Saarathi solves this with Firebase AI Logic, running Kairo on-device with Gemini Nano when supported and routing to Cloud Gemini when needed.
+
+2
+00:00:14,550 --> 00:00:26,928
+Here is Saarathi running live in Chrome. With prefer on-device selected, Kairo extracts three actionable tasks from a single sentence locally using Gemini Nano, reporting on-device execution directly from the SDK.
+
+3
+00:00:27,583 --> 00:00:36,169
+Once the user approves the extracted actions, Saarathi saves them directly into the Task Board and persists them to Firestore with IndexedDB offline caching.
+
+4
+00:00:36,850 --> 00:00:49,732
+For complex multi-day workload planning—or automatically when a browser lacks Gemini Nano—Firebase AI Logic routes inference to Gemini 3.5 Flash Lite in the cloud and reports in-cloud execution transparently.
+
+5
+00:00:50,383 --> 00:01:00,961
+When we disconnect the network, only on-device mode continues running locally on Gemini Nano, while cloud-only mode fails honestly with an explicit offline status instead of faking a response.
+
+6
+00:01:01,617 --> 00:01:12,363
+Saarathi combines client-side Firebase AI Logic, App Check with reCAPTCHA Enterprise, and Firestore offline persistence—delivering adaptive productivity intelligence wherever you are.
