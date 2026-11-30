@@ -84,15 +84,24 @@ export async function fetchTasksPaginated(
   };
 }
 
+function stripUndefined<T extends Record<string, unknown>>(obj: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(obj).filter(([, value]) => value !== undefined)
+  ) as Partial<T>;
+}
+
 export async function createTaskDoc(uid: string, task: Task): Promise<void> {
   const taskRef = doc(db, 'users', uid, 'tasks', task.id);
-  await setDoc(taskRef, {
-    ...task,
-    uid,
-    version: task.version || 1,
-    createdAt: task.createdAt || new Date().toISOString(),
-    updatedAt: serverTimestamp(),
-  });
+  await setDoc(
+    taskRef,
+    stripUndefined({
+      ...task,
+      uid,
+      version: task.version || 1,
+      createdAt: task.createdAt || new Date().toISOString(),
+      updatedAt: serverTimestamp(),
+    })
+  );
 }
 
 export async function updateTaskDoc(
@@ -102,12 +111,13 @@ export async function updateTaskDoc(
   expectedBaseVersion?: number
 ): Promise<void> {
   const taskRef = doc(db, 'users', uid, 'tasks', taskId);
-  
+  const cleanUpdates = stripUndefined(updates as Record<string, unknown>) as Partial<Task>;
+
   if (expectedBaseVersion !== undefined) {
-    await executeVersionedTransaction(taskRef, updates, expectedBaseVersion);
+    await executeVersionedTransaction(taskRef, cleanUpdates, expectedBaseVersion);
   } else {
     await updateDoc(taskRef, {
-      ...updates,
+      ...cleanUpdates,
       version: increment(1),
       updatedAt: serverTimestamp(),
     });
